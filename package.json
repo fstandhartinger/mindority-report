@@ -4,6 +4,11 @@
   "description": "A conversational AI codebase explorer with voice interface, Mermaid diagrams, and infographic generation — powered by Gemini 3.1 Flash Live",
   "version": "0.1.0",
   "publisher": "mindority-report",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fstandhartinger/mindority-report.git"
+  },
+  "license": "MIT",
   "engines": {
     "vscode": "^1.85.0"
   },

@@ -1,0 +1,12 @@
+.vscode/**
+src/**
+test-*
+tmp/**
+*.ts
+!dist/**
+.gitignore
+.env
+.env.local
+tsconfig.json
+esbuild.mjs
+media/webview.js

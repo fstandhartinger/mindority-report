@@ -163,15 +163,45 @@ export function activate(context: vscode.ExtensionContext) {
       }
     );
 
-    const apiKey = getApiKey();
+    let apiKey = getApiKey();
     if (!apiKey) {
-      log('auth', 'No Gemini API key found in any source');
-      vscode.window.showErrorMessage(
-        'Mindority Report: No Gemini API key found. Set it in settings or GOOGLE_GEMINI_API_KEY env var.'
+      log('auth', 'No Gemini API key found — prompting user');
+      const GET_KEY = 'Get API Key';
+      const ENTER_KEY = 'Enter API Key';
+      const choice = await vscode.window.showWarningMessage(
+        'Mindority Report needs a Google Gemini API key to work.',
+        { modal: true, detail: 'You can get a free API key from Google AI Studio in seconds.' },
+        GET_KEY, ENTER_KEY
       );
-      panel.dispose();
-      panel = undefined;
-      return;
+      if (choice === GET_KEY) {
+        void vscode.env.openExternal(vscode.Uri.parse('https://ai.google.dev/gemini-api/docs/api-key'));
+        // After opening the page, prompt for the key
+        apiKey = await vscode.window.showInputBox({
+          title: 'Mindority Report — Enter Gemini API Key',
+          prompt: 'Paste your Google Gemini API key here (starts with AIza...)',
+          placeHolder: 'AIza...',
+          ignoreFocusOut: true,
+          password: false,
+        }) || '';
+      } else if (choice === ENTER_KEY) {
+        apiKey = await vscode.window.showInputBox({
+          title: 'Mindority Report — Enter Gemini API Key',
+          prompt: 'Paste your Google Gemini API key (get one free at ai.google.dev/gemini-api/docs/api-key)',
+          placeHolder: 'AIza...',
+          ignoreFocusOut: true,
+          password: false,
+        }) || '';
+      }
+      if (apiKey) {
+        // Save to VS Code settings so the user never has to enter it again
+        await vscode.workspace.getConfiguration('mindorityReport').update('geminiApiKey', apiKey, vscode.ConfigurationTarget.Global);
+        log('auth', 'API key saved to global settings');
+      } else {
+        log('auth', 'User cancelled API key entry');
+        panel.dispose();
+        panel = undefined;
+        return;
+      }
     }
     log('auth', 'Gemini API key found');
 

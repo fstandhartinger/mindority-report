@@ -26,45 +26,29 @@ You need a Google Gemini API key (free tier available):
 
 ### 2. Install the Extension
 
-#### From Source (recommended for now)
+#### Quick Install (one command)
 
 ```bash
-git clone https://github.com/fstandhartinger/mindority-report.git
-cd mindority-report
-npm install
-npm run build
+git clone https://github.com/fstandhartinger/mindority-report.git && cd mindority-report && npm install && npm run build && npx @vscode/vsce package && code --install-extension mindority-report-0.1.0.vsix
 ```
 
-Then install it in your editor:
+For **Cursor**, replace `code` with `cursor` in the last step. Then reload the window (`Ctrl+Shift+P` > "Developer: Reload Window").
 
-**VS Code / Cursor / other VS Code forks:**
+#### For Development
 
-```bash
-# Package as .vsix
-npx vsce package
-
-# Install the .vsix
-code --install-extension mindority-report-0.1.0.vsix
-
-# Or for Cursor:
-cursor --install-extension mindority-report-0.1.0.vsix
-```
-
-Alternatively, for development:
 1. Open the `mindority-report` folder in VS Code/Cursor
 2. Press `F5` to launch the Extension Development Host
 3. The extension will be available in the new window
 
 ### 3. Configure the API Key
 
-Choose one of these methods:
+The first time you open the panel, you'll be prompted to enter your API key with a link to get one. The key is saved automatically so you only enter it once.
 
-- **VS Code Settings**: Open Settings, search for "Mindority Report", and paste your key in the `Gemini Api Key` field
-- **Environment variable**: Set `GOOGLE_GEMINI_API_KEY` in your shell profile
-- **.env file**: Create a `.env` file in your workspace root with:
-  ```
-  GOOGLE_GEMINI_API_KEY=your_key_here
-  ```
+You can also configure it manually:
+
+- **VS Code Settings**: search for "Mindority Report" > `Gemini Api Key`
+- **Environment variable**: `export GOOGLE_GEMINI_API_KEY=your_key` in your shell profile
+- **.env file**: `GOOGLE_GEMINI_API_KEY=your_key` in your workspace root
 
 ### 4. Open the Panel
 

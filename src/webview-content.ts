@@ -450,6 +450,49 @@ export function getWebviewContent(
     .btn-send:hover { border-color:var(--cyan); color:var(--cyan); }
     .btn-send svg { width:16px; height:16px; }
 
+    /* ===== AUDIO CONTROLS ===== */
+    .audio-controls {
+      display: flex; align-items: center; gap: 14px;
+      padding: 4px 4px 6px;
+      font-size: 11px; color: var(--text-3);
+    }
+    .audio-toggle {
+      display: flex; align-items: center; gap: 6px; cursor: pointer;
+      user-select: none; transition: color 0.2s;
+    }
+    .audio-toggle:hover { color: var(--text-2); }
+    .audio-toggle input[type="checkbox"] {
+      appearance: none; -webkit-appearance: none;
+      width: 28px; height: 16px; border-radius: 8px;
+      background: var(--bg-surface); border: 1px solid var(--border);
+      position: relative; cursor: pointer; transition: all 0.2s;
+      flex-shrink: 0;
+    }
+    .audio-toggle input[type="checkbox"]::after {
+      content: ''; position: absolute; top: 2px; left: 2px;
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--text-3); transition: all 0.2s;
+    }
+    .audio-toggle input[type="checkbox"]:checked {
+      background: rgba(34,211,238,0.2); border-color: var(--cyan);
+    }
+    .audio-toggle input[type="checkbox"]:checked::after {
+      left: 14px; background: var(--cyan);
+    }
+    .audio-toggle-hint {
+      font-size: 9px; color: var(--text-3); opacity: 0.7;
+      margin-left: 2px;
+    }
+    .mute-btn {
+      display: flex; align-items: center; gap: 4px;
+      background: none; border: 1px solid var(--border); border-radius: 6px;
+      color: var(--text-3); cursor: pointer; padding: 2px 8px;
+      font-size: 11px; font-family: var(--sans); transition: all 0.2s;
+    }
+    .mute-btn:hover { border-color: var(--text-3); color: var(--text-2); }
+    .mute-btn.muted { border-color: var(--red); color: var(--red); background: rgba(251,113,133,0.08); }
+    .mute-btn svg { width: 14px; height: 14px; }
+
     .err { background:rgba(251,113,133,0.08); border:1px solid rgba(251,113,133,0.2); color:var(--red); padding:8px 12px; border-radius:8px; font-size:12px; }
   </style>
 </head>
@@ -474,6 +517,20 @@ export function getWebviewContent(
   </div>
 
   <div class="inp">
+    <div class="audio-controls">
+      <label class="audio-toggle" title="Recommended when using speakers instead of headphones">
+        <input type="checkbox" id="pauseMicToggle" checked>
+        <span>Pause mic while speaking</span>
+      </label>
+      <button class="mute-btn" id="muteBtn" title="Mute audio output">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="muteIcon">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" id="mutePath1"/>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" id="mutePath2"/>
+        </svg>
+        <span id="muteLabel">Mute</span>
+      </button>
+    </div>
     <div class="inp-row">
       <a class="btn-mic" id="mic" href="${micHref}"${micTarget} title="${micTitle}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1329,6 +1386,24 @@ export function getWebviewScript(): string {
       }
     }
 
+    // ===== AUDIO CONTROL TOGGLES =====
+    $('pauseMicToggle').addEventListener('change', function() {
+      vscode.postMessage({ type: 'set-pause-mic', data: this.checked });
+    });
+    $('muteBtn').addEventListener('click', function() {
+      const muted = !this.classList.contains('muted');
+      this.classList.toggle('muted', muted);
+      $('muteLabel').textContent = muted ? 'Unmute' : 'Mute';
+      if (muted) {
+        $('mutePath1').style.display = 'none';
+        $('mutePath2').style.display = 'none';
+      } else {
+        $('mutePath1').style.display = '';
+        $('mutePath2').style.display = '';
+      }
+      vscode.postMessage({ type: 'set-mute-audio', data: muted });
+    });
+
     // ===== EVENTS =====
     $('mic').addEventListener('click',(event)=>{
       void ensureAudio();
@@ -1427,6 +1502,24 @@ export function getWebviewScript(): string {
           stopInlineRecording('error');
           card('a','<div class="err">'+esc(m.data)+'</div>');
           break;
+        case 'set-pause-mic':
+          if ($('pauseMicToggle')) $('pauseMicToggle').checked = !!m.data;
+          break;
+        case 'set-mute-audio': {
+          const btn = $('muteBtn');
+          if (btn) {
+            btn.classList.toggle('muted', !!m.data);
+            $('muteLabel').textContent = m.data ? 'Unmute' : 'Mute';
+            if (m.data) {
+              $('mutePath1').style.display = 'none';
+              $('mutePath2').style.display = 'none';
+            } else {
+              $('mutePath1').style.display = '';
+              $('mutePath2').style.display = '';
+            }
+          }
+          break;
+        }
       }
     });
   `;

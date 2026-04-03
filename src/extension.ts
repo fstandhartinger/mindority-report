@@ -14,6 +14,19 @@ let geminiClient: GeminiLiveClient | undefined;
 let imageClient: GeminiImageClient | undefined;
 let audioServer: AudioServer | undefined;
 
+let modelSpeaking = false;
+let pauseMicWhileSpeaking = true;
+let muteAudio = false;
+
+function broadcastMessage(msg: any): void {
+  if (msg.type === 'audio' && muteAudio) {
+    // Don't send audio to webview/browser when muted
+  } else {
+    panel?.webview.postMessage(msg);
+  }
+  audioServer?.broadcastMessage(msg);
+}
+
 interface CodeReferenceCandidate {
   path: string;
   line?: number;
@@ -82,13 +95,13 @@ function noteExplicitCodeReference(): void {
 }
 
 function emitFallbackCodeReferences(): number {
-  if (!panel || currentTurn.explicitCodeReferences > 0) return 0;
+  if ((!panel && !audioServer) || currentTurn.explicitCodeReferences > 0) return 0;
 
   const refs = currentTurn.codeReferenceCandidates.slice(0, 3);
   if (!refs.length) return 0;
 
   for (const ref of refs) {
-    panel.webview.postMessage({
+    broadcastMessage({
       type: 'code-reference',
       path: ref.path,
       line: ref.line,
@@ -212,8 +225,9 @@ export function activate(context: vscode.ExtensionContext) {
 
     geminiClient = new GeminiLiveClient(apiKey, {
       onAudio: (base64Audio: string) => {
+        modelSpeaking = true;
         log('gemini', `Audio received (${base64Audio.length} chars base64)`);
-        panel?.webview.postMessage({ type: 'audio', data: base64Audio });
+        broadcastMessage({ type: 'audio', data: base64Audio });
       },
       onText: (text: string) => {
         log('gemini', `Text received: ${text.substring(0, 120)}`);
@@ -221,11 +235,11 @@ export function activate(context: vscode.ExtensionContext) {
       onInputTranscription: (text: string) => {
         beginTurn('input-transcription', text.substring(0, 120));
         log('gemini', `Input transcription: ${text.substring(0, 120)}`);
-        panel?.webview.postMessage({ type: 'input-transcription', data: text });
+        broadcastMessage({ type: 'input-transcription', data: text });
       },
       onOutputTranscription: (text: string) => {
         log('gemini', `Output transcription: ${text.substring(0, 120)}`);
-        panel?.webview.postMessage({ type: 'output-transcription', data: text });
+        broadcastMessage({ type: 'output-transcription', data: text });
       },
       onToolCall: async (toolCall: any) => {
         const toolNames = toolCall.functionCalls?.map((fc: any) => fc.name).join(', ') || 'unknown';
@@ -235,28 +249,32 @@ export function activate(context: vscode.ExtensionContext) {
         geminiClient?.sendToolResponse(results);
       },
       onInterrupted: () => {
+        modelSpeaking = false;
         log('gemini', 'Model interrupted (barge-in) — flushing audio');
         finishTurn('interrupted');
-        panel?.webview.postMessage({ type: 'interrupted' });
+        broadcastMessage({ type: 'interrupted' });
       },
       onTurnComplete: () => {
+        modelSpeaking = false;
         log('gemini', 'Turn complete');
         finishTurn('turn-complete', { emitFallbackCodeReferences: true });
-        panel?.webview.postMessage({ type: 'turn-complete' });
+        broadcastMessage({ type: 'turn-complete' });
       },
       onError: (error: string) => {
+        modelSpeaking = false;
         log('gemini', `Error: ${error}`);
         finishTurn('error', { emitFallbackCodeReferences: true, error });
-        panel?.webview.postMessage({ type: 'error', data: error });
+        broadcastMessage({ type: 'error', data: error });
       },
       onConnected: () => {
         log('gemini', 'Connected to Gemini Live');
-        panel?.webview.postMessage({ type: 'connected' });
+        broadcastMessage({ type: 'connected' });
       },
       onDisconnected: () => {
+        modelSpeaking = false;
         log('gemini', 'Disconnected from Gemini Live');
         finishTurn('disconnected', { emitFallbackCodeReferences: true });
-        panel?.webview.postMessage({ type: 'disconnected' });
+        broadcastMessage({ type: 'disconnected' });
       },
     });
     log('extension', 'GeminiLiveClient created');
@@ -272,12 +290,26 @@ export function activate(context: vscode.ExtensionContext) {
             geminiClient?.disconnect();
             break;
           case 'audio':
-            geminiClient?.sendAudio(message.data);
+            if (modelSpeaking && pauseMicWhileSpeaking) {
+              // Drop mic audio while model is speaking to prevent feedback loop
+            } else {
+              geminiClient?.sendAudio(message.data);
+            }
             break;
           case 'text':
             log('webview', `Text message from webview: ${message.data?.substring(0, 120)}`);
             restartTurn('text', message.data?.substring(0, 120));
             geminiClient?.sendText(message.data);
+            break;
+          case 'set-pause-mic':
+            pauseMicWhileSpeaking = !!message.data;
+            log('webview', `pauseMicWhileSpeaking set to ${pauseMicWhileSpeaking}`);
+            audioServer?.broadcastMessage({ type: 'set-pause-mic', data: pauseMicWhileSpeaking });
+            break;
+          case 'set-mute-audio':
+            muteAudio = !!message.data;
+            log('webview', `muteAudio set to ${muteAudio}`);
+            audioServer?.broadcastMessage({ type: 'set-mute-audio', data: muteAudio });
             break;
           case 'open-mic': {
             const port = audioServer?.getPort();
@@ -348,8 +380,64 @@ export function activate(context: vscode.ExtensionContext) {
 
     let audioServerUrl: string | undefined;
     audioServer = new AudioServer((base64Pcm) => {
-      void geminiClient?.connect();
-      geminiClient?.sendAudio(base64Pcm);
+      if (modelSpeaking && pauseMicWhileSpeaking) {
+        // Drop mic audio while model is speaking to prevent feedback loop
+      } else {
+        void geminiClient?.connect();
+        geminiClient?.sendAudio(base64Pcm);
+      }
+    }, (msg) => {
+      // Handle non-audio messages from browser clients
+      switch (msg.type) {
+        case 'text':
+          log('audio-server', `Text message from browser: ${msg.data?.substring(0, 120)}`);
+          restartTurn('text', msg.data?.substring(0, 120));
+          void geminiClient?.connect();
+          geminiClient?.sendText(msg.data);
+          break;
+        case 'set-pause-mic':
+          pauseMicWhileSpeaking = !!msg.data;
+          log('audio-server', `pauseMicWhileSpeaking set to ${pauseMicWhileSpeaking}`);
+          panel?.webview.postMessage({ type: 'set-pause-mic', data: pauseMicWhileSpeaking });
+          break;
+        case 'set-mute-audio':
+          muteAudio = !!msg.data;
+          log('audio-server', `muteAudio set to ${muteAudio}`);
+          panel?.webview.postMessage({ type: 'set-mute-audio', data: muteAudio });
+          break;
+        case 'open-file': {
+          const resolvedPath = resolveWorkspacePath(msg.path);
+          log('audio-server', `open-file from browser: ${msg.path} line=${msg.line}`);
+          if (!fs.existsSync(resolvedPath)) {
+            log('audio-server', 'open-file failed: file does not exist');
+            break;
+          }
+          try {
+            const uri = vscode.Uri.file(resolvedPath);
+            void vscode.workspace.openTextDocument(uri).then(doc => {
+              void vscode.window.showTextDocument(doc, vscode.ViewColumn.One).then(editor => {
+                if (msg.line) {
+                  const line = Math.max(0, msg.line - 1);
+                  const endLine = msg.endLine ? Math.max(0, msg.endLine - 1) : line;
+                  const range = new vscode.Range(line, 0, endLine, 0);
+                  editor.selection = new vscode.Selection(range.start, range.end);
+                  editor.revealRange(range, vscode.TextEditorRevealType.InCenter);
+                  const decoration = vscode.window.createTextEditorDecorationType({
+                    backgroundColor: 'rgba(0, 212, 255, 0.15)',
+                    border: '1px solid rgba(0, 212, 255, 0.4)',
+                    isWholeLine: true,
+                  });
+                  editor.setDecorations(decoration, [range]);
+                  setTimeout(() => decoration.dispose(), 5000);
+                }
+              });
+            });
+          } catch (e: any) {
+            log('audio-server', `open-file failed: ${e.message}`);
+          }
+          break;
+        }
+      }
     });
     log('audio', 'Starting audio server');
     try {
@@ -488,7 +576,7 @@ async function handleToolCalls(
           trackVisualTool(fc.name);
           break;
         case 'show_mermaid_diagram':
-          panel?.webview.postMessage({
+          broadcastMessage({
             type: 'mermaid',
             data: fc.args.diagram,
             caption: fc.args.caption || '',
@@ -497,7 +585,7 @@ async function handleToolCalls(
           result = { success: true, message: 'Diagram displayed to user' };
           break;
         case 'show_code_reference':
-          panel?.webview.postMessage({
+          broadcastMessage({
             type: 'code-reference',
             path: fc.args.path,
             line: fc.args.line,
@@ -509,7 +597,7 @@ async function handleToolCalls(
           result = { success: true, message: 'Code reference shown to user' };
           break;
         case 'show_html_content':
-          panel?.webview.postMessage({
+          broadcastMessage({
             type: 'html-content',
             html: fc.args.html,
             caption: fc.args.caption || '',
@@ -518,7 +606,7 @@ async function handleToolCalls(
           result = { success: true, message: 'HTML content displayed to user' };
           break;
         case 'show_markdown_content':
-          panel?.webview.postMessage({
+          broadcastMessage({
             type: 'markdown-content',
             markdown: fc.args.markdown,
             title: fc.args.title || '',
@@ -527,7 +615,7 @@ async function handleToolCalls(
           result = { success: true, message: 'Markdown explainer displayed to user' };
           break;
         case 'show_code_block':
-          panel?.webview.postMessage({
+          broadcastMessage({
             type: 'code-block',
             code: fc.args.code,
             language: fc.args.language || 'typescript',
@@ -547,7 +635,7 @@ async function handleToolCalls(
           result = { success: true, message: 'Code block displayed to user' };
           break;
         case 'show_prompt':
-          panel?.webview.postMessage({
+          broadcastMessage({
             type: 'prompt-block',
             prompt: fc.args.prompt,
             targetAgent: fc.args.targetAgent || 'Coding Agent',
@@ -584,7 +672,7 @@ async function generateInfographic(
 ): Promise<any> {
   try {
     const imageBase64 = await imgClient.generateImage(prompt);
-    panel?.webview.postMessage({
+    broadcastMessage({
       type: 'infographic',
       data: imageBase64,
       caption: prompt,

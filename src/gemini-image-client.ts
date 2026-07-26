@@ -1,74 +1,83 @@
 import * as https from 'https';
+import { log } from './logger';
 
-const IMAGE_MODEL = 'gemini-3-pro-image-preview';
-const API_BASE = 'generativelanguage.googleapis.com';
+const API_HOST = 'generativelanguage.googleapis.com';
+const REQUEST_TIMEOUT_MS = 90_000;
 
 export class GeminiImageClient {
   private apiKey: string;
+  private model: string;
 
-  constructor(apiKey: string) {
+  constructor(apiKey: string, model: string) {
     this.apiKey = apiKey;
+    this.model = model;
+  }
+
+  update(apiKey: string, model: string): void {
+    this.apiKey = apiKey;
+    this.model = model;
   }
 
   async generateImage(prompt: string): Promise<string> {
-    const enhancedPrompt = `Create a high-end futuristic infographic for a code intelligence interface: ${prompt}.
+    const enhanced = `Create a high-end futuristic infographic for a code intelligence interface: ${prompt}.
 Style: cinematic sci-fi control room, dark graphite background, luminous cyan and silver accents, crisp typography,
 clean panel composition, strong visual hierarchy, sparse but meaningful icons, no clutter, no cartoon look.
-Make every label highly legible and compositionally balanced.`;
+Every label must be highly legible and the composition balanced.`;
 
     const body = JSON.stringify({
-      contents: [{ parts: [{ text: enhancedPrompt }] }],
+      contents: [{ parts: [{ text: enhanced }] }],
       generationConfig: {
         responseModalities: ['IMAGE', 'TEXT'],
-        imageConfig: {
-          aspectRatio: '16:9',
-          imageSize: '2K',
-        },
+        imageConfig: { aspectRatio: '16:9', imageSize: '2K' },
       },
     });
 
-    return new Promise((resolve, reject) => {
-      const options = {
-        hostname: API_BASE,
-        path: `/v1beta/models/${IMAGE_MODEL}:generateContent?key=${this.apiKey}`,
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(body),
+    return new Promise<string>((resolve, reject) => {
+      const request = https.request(
+        {
+          hostname: API_HOST,
+          path: `/v1beta/models/${this.model}:generateContent?key=${encodeURIComponent(this.apiKey)}`,
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(body),
+          },
+          timeout: REQUEST_TIMEOUT_MS,
         },
-      };
+        (response) => {
+          const chunks: Buffer[] = [];
+          response.on('data', (chunk) => chunks.push(chunk));
+          response.on('end', () => {
+            const raw = Buffer.concat(chunks).toString('utf-8');
+            let parsed: any;
+            try {
+              parsed = JSON.parse(raw);
+            } catch {
+              reject(new Error(`Image API returned a non-JSON response (HTTP ${response.statusCode})`));
+              return;
+            }
+            if (parsed.error) {
+              reject(new Error(parsed.error.message || `Image API error (HTTP ${response.statusCode})`));
+              return;
+            }
+            const parts = parsed.candidates?.[0]?.content?.parts;
+            const image = parts?.find((part: any) => part.inlineData?.data);
+            if (!image) {
+              log('image', 'Image API returned no image part', { keys: Object.keys(parsed) });
+              reject(new Error('The image model returned no image.'));
+              return;
+            }
+            resolve(image.inlineData.data);
+          });
+        }
+      );
 
-      const req = https.request(options, (res) => {
-        let data = '';
-        res.on('data', (chunk) => (data += chunk));
-        res.on('end', () => {
-          try {
-            const response = JSON.parse(data);
-            if (response.error) {
-              reject(new Error(response.error.message));
-              return;
-            }
-            const parts = response.candidates?.[0]?.content?.parts;
-            if (!parts) {
-              reject(new Error('No response parts'));
-              return;
-            }
-            for (const part of parts) {
-              if (part.inlineData) {
-                resolve(part.inlineData.data);
-                return;
-              }
-            }
-            reject(new Error('No image in response'));
-          } catch (e: any) {
-            reject(new Error(`Failed to parse response: ${e.message}`));
-          }
-        });
+      request.on('timeout', () => {
+        request.destroy(new Error('Image generation timed out.'));
       });
-
-      req.on('error', (e) => reject(new Error(`Request failed: ${e.message}`)));
-      req.write(body);
-      req.end();
+      request.on('error', (error) => reject(new Error(`Image request failed: ${error.message}`)));
+      request.write(body);
+      request.end();
     });
   }
 }

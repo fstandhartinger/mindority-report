@@ -1,9 +1,10 @@
 {
   "name": "mindority-report",
   "displayName": "Mindority Report",
-  "description": "A conversational AI codebase explorer with voice interface, Mermaid diagrams, and infographic generation — powered by Gemini 3.1 Flash Live",
-  "version": "0.1.0",
+  "description": "Talk to your codebase. A conversational AI code explorer with voice, Mermaid diagrams and clickable code walkthroughs — powered by Gemini Live.",
+  "version": "0.2.0",
   "publisher": "mindority-report",
+  "icon": "media/logo.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/fstandhartinger/mindority-report.git"
@@ -17,16 +18,19 @@
     "Visualization",
     "Machine Learning"
   ],
-  "activationEvents": [],
+  "keywords": [
+    "ai",
+    "voice",
+    "gemini",
+    "mermaid",
+    "codebase",
+    "walkthrough"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "main": "./dist/extension.js",
   "contributes": {
-    "commands": [
-      {
-        "command": "mindority-report.open",
-        "title": "Mindority Report: Open Panel",
-        "icon": "$(mic)"
-      }
-    ],
     "viewsContainers": {
       "activitybar": [
         {
@@ -36,21 +40,225 @@
         }
       ]
     },
-    "menus": {
-      "editor/title": [
+    "views": {
+      "mindority-report": [
         {
-          "command": "mindority-report.open",
-          "group": "navigation"
+          "id": "mindorityReport.chatView",
+          "name": "Mindority Report",
+          "type": "webview",
+          "icon": "media/icon.svg",
+          "contextualTitle": "Mindority Report"
         }
       ]
     },
+    "commands": [
+      {
+        "command": "mindorityReport.open",
+        "title": "Open Panel in Editor",
+        "category": "Mindority Report",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "mindorityReport.focus",
+        "title": "Focus Sidebar View",
+        "category": "Mindority Report",
+        "icon": "$(radio-tower)"
+      },
+      {
+        "command": "mindorityReport.newSession",
+        "title": "New Session",
+        "category": "Mindority Report",
+        "icon": "$(add)"
+      },
+      {
+        "command": "mindorityReport.openMicPage",
+        "title": "Open Microphone Page in Browser",
+        "category": "Mindority Report",
+        "icon": "$(mic)"
+      },
+      {
+        "command": "mindorityReport.reconnect",
+        "title": "Reconnect",
+        "category": "Mindority Report",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "mindorityReport.setApiKey",
+        "title": "Set Gemini API Key",
+        "category": "Mindority Report",
+        "icon": "$(key)"
+      },
+      {
+        "command": "mindorityReport.clearApiKey",
+        "title": "Clear Stored Gemini API Key",
+        "category": "Mindority Report"
+      },
+      {
+        "command": "mindorityReport.showLogs",
+        "title": "Show Logs",
+        "category": "Mindority Report",
+        "icon": "$(output)"
+      },
+      {
+        "command": "mindorityReport.askAboutSelection",
+        "title": "Ask Mindority about this Selection",
+        "category": "Mindority Report",
+        "icon": "$(radio-tower)"
+      },
+      {
+        "command": "mindorityReport.askAboutFile",
+        "title": "Ask Mindority about this File",
+        "category": "Mindority Report",
+        "icon": "$(radio-tower)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "mindorityReport.newSession",
+          "when": "view == mindorityReport.chatView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mindorityReport.openMicPage",
+          "when": "view == mindorityReport.chatView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "mindorityReport.open",
+          "when": "view == mindorityReport.chatView",
+          "group": "navigation@3"
+        },
+        {
+          "command": "mindorityReport.reconnect",
+          "when": "view == mindorityReport.chatView",
+          "group": "1_actions@1"
+        },
+        {
+          "command": "mindorityReport.setApiKey",
+          "when": "view == mindorityReport.chatView",
+          "group": "1_actions@2"
+        },
+        {
+          "command": "mindorityReport.showLogs",
+          "when": "view == mindorityReport.chatView",
+          "group": "1_actions@3"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "mindorityReport.askAboutFile",
+          "when": "editorIsOpen && resourceScheme == file",
+          "group": "navigation@100"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "mindorityReport.askAboutSelection",
+          "when": "editorHasSelection && resourceScheme == file",
+          "group": "0_mindority@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "mindorityReport.askAboutFile",
+          "when": "resourceScheme == file",
+          "group": "0_mindority@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "mindorityReport.askAboutSelection",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "mindorityReport.askAboutFile",
+          "when": "editorIsOpen"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "mindorityReport.focus",
+        "key": "ctrl+alt+m",
+        "mac": "cmd+alt+m"
+      },
+      {
+        "command": "mindorityReport.askAboutSelection",
+        "key": "ctrl+alt+shift+m",
+        "mac": "cmd+alt+shift+m",
+        "when": "editorHasSelection"
+      }
+    ],
     "configuration": {
       "title": "Mindority Report",
       "properties": {
         "mindorityReport.geminiApiKey": {
           "type": "string",
           "default": "",
-          "description": "Google Gemini API Key. Falls back to GOOGLE_GEMINI_API_KEY env var."
+          "markdownDescription": "**Deprecated** — the key is now stored in the OS secret store. Anything set here is migrated automatically on first use and then cleared. Use the **Mindority Report: Set Gemini API Key** command instead.",
+          "scope": "application"
+        },
+        "mindorityReport.model": {
+          "type": "string",
+          "default": "gemini-3.1-flash-live-preview",
+          "description": "Gemini Live model used for the conversation.",
+          "scope": "application"
+        },
+        "mindorityReport.imageModel": {
+          "type": "string",
+          "default": "gemini-3-pro-image",
+          "description": "Gemini image model used for generated infographics.",
+          "scope": "application"
+        },
+        "mindorityReport.voice": {
+          "type": "string",
+          "default": "Kore",
+          "enum": [
+            "Kore",
+            "Puck",
+            "Charon",
+            "Fenrir",
+            "Aoede",
+            "Leda",
+            "Orus",
+            "Zephyr"
+          ],
+          "description": "Prebuilt voice used for spoken answers.",
+          "scope": "application"
+        },
+        "mindorityReport.autoConnect": {
+          "type": "boolean",
+          "default": true,
+          "description": "Connect to Gemini Live as soon as the panel or sidebar view is opened. Turn off to only connect when you actually ask something.",
+          "scope": "application"
+        },
+        "mindorityReport.pauseMicWhileSpeaking": {
+          "type": "boolean",
+          "default": true,
+          "description": "Drop microphone input while the assistant is speaking. Recommended when using speakers instead of headphones — prevents the assistant from hearing itself.",
+          "scope": "application"
+        },
+        "mindorityReport.idleDisconnectMinutes": {
+          "type": "number",
+          "default": 10,
+          "minimum": 0,
+          "description": "Close the Gemini Live session after this many minutes without activity to avoid burning quota. Set to 0 to stay connected.",
+          "scope": "application"
+        },
+        "mindorityReport.maxSearchResults": {
+          "type": "number",
+          "default": 40,
+          "minimum": 5,
+          "maximum": 200,
+          "description": "Maximum number of files the codebase search tools may return per call.",
+          "scope": "application"
+        },
+        "mindorityReport.verboseLogging": {
+          "type": "boolean",
+          "default": false,
+          "description": "Log every audio chunk and protocol message to the Mindority Report output channel. Useful when debugging, noisy otherwise.",
+          "scope": "application"
         }
       }
     }
@@ -59,13 +267,17 @@
     "vscode:prepublish": "npm run build",
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
-    "package": "vsce package"
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm run build && node scripts/activation-check.mjs && node scripts/smoke.mjs",
+    "serve": "node scripts/smoke.mjs --serve",
+    "package": "npx @vscode/vsce package --allow-star-activation"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.85.0",
     "@types/ws": "^8.5.10",
     "esbuild": "^0.20.0",
+    "mermaid": "^11.16.0",
     "typescript": "^5.3.0"
   },
   "dependencies": {

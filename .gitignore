@@ -1,7 +1,8 @@
 node_modules/
 dist/
+tmp/
+.playwright-mcp/
 *.vsix
 .env
 .env.local
-tmp/
-media/webview.js
+media/vendor/
